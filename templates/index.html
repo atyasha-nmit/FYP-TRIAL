@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="neo-glass">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DriftSense • Concept Drift Dashboard</title>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌀</text></svg>">
+</head>
+
+<body>
+  <div class="app-shell">
+    <!-- ===== Sidebar ===== -->
+    <aside class="sidebar glass">
+      <div class="brand tight">
+        <div class="logo-glow"><span class="logo-txt">DS</span></div>
+        <div class="brand-text">
+          <div class="brand-name">DriftSense</div>
+          <div class="brand-sub">Concept Drift</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <a class="nav-item active" id="nav-dashboard">
+          <span class="nav-ico">📊</span>
+          <span class="nav-label">Dashboard</span>
+        </a>
+        <a class="nav-item" id="nav-howto">
+          <span class="nav-ico">🧭</span>
+          <span class="nav-label">Operational Workflow & User Guide</span>
+        </a>
+        <a class="nav-item" id="nav-sample">
+          <span class="nav-ico">🗂️</span>
+          <span class="nav-label">Sample Datasets</span>
+        </a>
+        <a class="nav-item" id="nav-team">
+          <span class="nav-ico">👥</span>
+          <span class="nav-label">Team Information</span>
+        </a>
+        <a class="nav-item" id="nav-version">
+          <span class="nav-ico">⚙️</span>
+          <span class="nav-label">Version Info</span>
+        </a>
+      </nav>
+    </aside>
+
+    <!-- ===== Main Content ===== -->
+    <main class="main">
+
+      <!-- ===== Dashboard Section ===== -->
+      <section id="dashboard-section" class="visible-section">
+        <header class="topbar">
+          <div class="page-title">
+            <h1>Drift Detection Dashboard</h1>
+            <p class="page-sub">
+              Upload a dataset (<strong>DIMACS/CNF, CSV, TXT, JSON</strong>) to analyze reconstruction-like errors and detect concept drift.
+            </p>
+          </div>
+          <div class="top-actions">
+            <label class="btn primary" for="file-input">Upload File</label>
+            <input type="file" id="file-input" class="sr-only" accept=".dimacs,.cnf,.csv,.txt,.json" />
+            <button id="analyze-btn" class="btn accent">Analyze</button>
+          </div>
+        </header>
+
+        <!-- Controls -->
+        <section class="card glass controls-bar" id="controls-bar">
+          <div class="controls-grid">
+            <div class="ctrl">
+              <label class="ctrl-label">Histogram</label>
+              <div class="ctrl-row">
+                <input id="bins" type="number" min="5" max="50" step="1" value="10" class="ctrl-input" />
+                <button id="hist-btn" class="btn">Toggle</button>
+              </div>
+              <small class="muted">Show/hide error distribution.</small>
+            </div>
+          </div>
+        </section>
+
+        <!-- KPI Cards -->
+        <section class="kpis">
+          <div class="card glass kpi">
+            <div class="kpi-top"><span class="kpi-title">Detected Format</span><span class="kpi-ico">🔎</span></div>
+            <div class="kpi-value" id="results-format">—</div>
+            <div class="kpi-sub">Auto-detected by backend</div>
+          </div>
+          <div class="card glass kpi">
+            <div class="kpi-top"><span class="kpi-title">Total Traces</span><span class="kpi-ico">🧾</span></div>
+            <div class="kpi-value" id="results-traces">—</div>
+            <div class="kpi-sub">Rows/instances analyzed</div>
+          </div>
+          <div class="card glass kpi">
+            <div class="kpi-top"><span class="kpi-title">Drift Points</span><span class="kpi-ico">⚠️</span></div>
+            <div class="kpi-value" id="results-dp">—</div>
+            <div class="kpi-sub">Above-threshold indices</div>
+          </div>
+        </section>
+
+        <!-- Result Charts -->
+        <section id="results-area" class="grid hidden">
+          <div class="card glass">
+            <div class="card-head"><h2>Reconstruction Error</h2></div>
+            <div class="card-body"><div class="chart-holder"><canvas id="recon-chart"></canvas></div></div>
+          </div>
+
+          <div class="card glass">
+            <div class="card-head"><h2>Drift Summary</h2></div>
+            <div class="card-body drift-summary">
+              <div class="ds-grid">
+                <div class="ds-item"><div class="ds-label">Threshold</div><div class="ds-value" id="ds-threshold">—</div></div>
+                <div class="ds-item"><div class="ds-label">Mode</div><div class="ds-value" id="ds-mode">—</div></div>
+                <div class="ds-item"><div class="ds-label">Engine</div><div class="ds-value" id="ds-engine">—</div></div>
+                <div class="ds-item"><div class="ds-label">Max Error</div><div class="ds-value" id="ds-max">—</div></div>
+                <div class="ds-item"><div class="ds-label">Mean Error</div><div class="ds-value" id="ds-mean">—</div></div>
+                <div class="ds-item"><div class="ds-label">Std Dev</div><div class="ds-value" id="ds-std">—</div></div>
+              </div>
+
+              <div class="ds-indices">
+                <div class="ds-label">Indices</div>
+                <div class="indices-wrap"><div id="indices-text" class="indices-text"></div></div>
+                <button id="indices-more-btn" class="btn ghost small-btn">Show More</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Histogram -->
+        <section id="hist-section" class="grid hidden">
+          <div class="card glass">
+            <div class="card-head"><h2>Error Distribution (Histogram)</h2></div>
+            <div class="card-body">
+              <div class="chart-holder"><canvas id="hist-chart"></canvas></div>
+              <p class="muted small">The distribution of reconstruction-like errors across traces.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- History -->
+        <section id="history-panel" class="card glass">
+          <div class="card-head"><h2>Previous Analysis</h2></div>
+          <div class="card-body"><ul id="history-list" class="history-list"></ul></div>
+        </section>
+      </section>
+
+      <!-- ===== How To Use Section ===== -->
+      <section id="howto-section" class="card glass hidden" 
+         style="padding: 30px; font-size: 1rem; line-height: 1.7; color: #ffffff;">
+
+        <h2 style="font-size: 1.8rem; text-align: center; color: #00e1ff; margin-bottom: 18px;">
+          ⚙️ Operational Workflow & User Guide
+        </h2>
+
+        <p style="text-align: center; font-style: italic; color: #b9f4ff; margin-bottom: 25px;">
+          Follow this simple, guided process to master drift detection with <strong>DriftSense</strong>.  
+          Each stage blends automation, intelligence, and clarity. 💡
+        </p>
+
+        <div style="margin: 0 auto; max-width: 820px; text-align: justify;">
+
+          <p>
+            <strong>1️⃣ Upload Your Dataset:</strong><br>
+            🧩 Upload your dataset in supported formats — <strong>CSV, JSON, DIMACS,</strong> or <strong>TXT</strong>.  
+            You can drag and drop files or paste text manually into the input area.  
+            DriftSense automatically detects the file format and preprocesses it for analysis.
+          </p>
+
+          <p style="margin-top:18px;">
+            <strong>2️⃣ Initiate the Analysis:</strong><br>
+            ⚙️ Click on the <strong>Analyze</strong> button to trigger the <strong>Autoencoder-based Drift Detection Engine</strong>.  
+            The backend Flask model processes your dataset, computes reconstruction errors,  
+            and identifies potential drift points using adaptive thresholds.
+          </p>
+
+          <p style="margin-top:18px;">
+            <strong>3️⃣ Interpret the Graphs:</strong><br>
+            📊 Observe the <strong>error reconstruction graph</strong> and the automatically computed drift threshold.  
+            Red markers represent detected drift — visual cues of changing data behavior.  
+            Hover over points to reveal detailed error values.
+          </p>
+
+          <p style="margin-top:18px;">
+            <strong>4️⃣ Explore Visual Analytics:</strong><br>
+            🎨 Switch between the <strong>histogram</strong> and <strong>error distribution views</strong>  
+            to understand how reconstruction errors spread across your dataset.  
+            This helps identify drift clusters and outlier anomalies.
+          </p>
+
+          <p style="margin-top:18px;">
+            <strong>5️⃣ Review Past Analyses:</strong><br>
+            🧠 Open <strong>Previous Analyses</strong> anytime to reload or compare past results.  
+            Every session is saved automatically, ensuring traceability and reproducibility.
+          </p>
+
+          <p style="margin-top:18px;">
+            <strong>6️⃣ Inspect Drift Points:</strong><br>
+            🔍 Click any <strong>drift index</strong> in the results to open an interactive popup.  
+            The visualization displays local error variations to understand why the drift occurred.
+          </p>
+
+          <p style="margin-top:28px; text-align:center; color:#a8f4ff; font-style:italic;">
+            💫 “From raw data to refined insight — DriftSense transforms detection into discovery.” 💫
+          </p>
+
+          <!-- Guided by + LinkedIn button -->
+          <p style="text-align:center; color:#a8f4ff; margin-top:22px;">
+            <strong>Guided by:</strong> 
+            <span style="color:#00f2ff; font-weight:600;">Dr. Manoj Kumar MV</span>, 
+            <em>Professor, ISE</em> – Nitte Meenakshi Institute of Technology 🧠
+          </p>
+          <div style="text-align:center; margin-top:10px;">
+            <a href="https://www.linkedin.com/in/manojmv24/" target="_blank"
+               style="display:inline-flex; align-items:center; gap:8px; background:rgba(0, 128, 255, 0.15);
+                      color:#00bfff; border:1px solid #00bfff; padding:8px 16px; border-radius:8px;
+                      text-decoration:none; font-weight:600; transition:all 0.3s ease;">
+              <img src="https://cdn-icons-png.flaticon.com/512/174/174857.png" 
+                   style="width:18px; height:18px;"> LinkedIn
+            </a>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ===== Sample Dataset Section ===== -->
+      <section id="sample-section" class="card glass hidden" 
+         style="padding: 30px; font-size: 1rem; line-height: 1.7; color: #ffffff;">
+
+        <h2 style="font-size: 1.7rem; text-align: center; color: #00e1ff; margin-bottom: 18px;">
+          📚 Sample Datasets
+        </h2>
+
+        <p style="text-align: center; font-style: italic; color: #b9f4ff; margin-bottom: 20px;">
+          Explore open datasets to test, visualize, and validate your DriftSense analysis engine.  
+          Each dataset offers unique patterns for real-world drift detection. 💡
+        </p>
+
+        <ul style="list-style: none; padding-left: 0; max-width: 800px; margin: 0 auto;">
+
+          <li style="margin-bottom: 18px;">
+            🏥 <a href="https://www.kaggle.com/datasets/blueblushed/hospital-dataset-for-practice" 
+                 target="_blank" 
+                 style="color: #4dc3ff; text-decoration: none; font-weight: 600;">
+              Hospital Dataset for Practice (Kaggle)
+            </a>
+            <p style="color: #c2f7ff; margin: 4px 0 0 25px;">
+              A healthcare dataset ideal for testing drift caused by seasonal or demographic changes.
+            </p>
+          </li>
+
+          <li style="margin-bottom: 18px;">
+            🎓 <a href="https://www.kaggle.com/datasets/danielcorredera/student-mat-csv" 
+                 target="_blank" 
+                 style="color: #4dc3ff; text-decoration: none; font-weight: 600;">
+              Student Performance Dataset
+            </a>
+            <p style="color: #c2f7ff; margin: 4px 0 0 25px;">
+              Academic performance data for analyzing behavioral drift across study patterns.
+            </p>
+          </li>
+
+          <li style="margin-bottom: 18px;">
+            🚗 <a href="https://www.kaggle.com/datasets/carlosalvite/car-insurance-claims-event-log-for-process-mining" 
+                 target="_blank" 
+                 style="color: #4dc3ff; text-decoration: none; font-weight: 600;">
+              Car Insurance Claims Event Log
+            </a>
+            <p style="color: #c2f7ff; margin: 4px 0 0 25px;">
+              Event log data to study workflow drift and process evolution over time.
+            </p>
+          </li>
+
+          <li style="margin-bottom: 18px;">
+            🌍 <a href="https://www.worldometers.info/coronavirus/" 
+                 target="_blank" 
+                 style="color: #4dc3ff; text-decoration: none; font-weight: 600;">
+              Worldometer COVID-19 Data
+            </a>
+            <p style="color: #c2f7ff; margin: 4px 0 0 25px;">
+              Real-time pandemic data — perfect for visualizing dynamic drift in global trends.
+            </p>
+          </li>
+
+        </ul>
+
+        <p style="text-align:center; margin-top:28px; font-style:italic; color:#a8f4ff;">
+          🌐 “DriftSense thrives on dynamic and evolving data.” 🚀
+        </p>
+      </section>
+
+      <!-- ===== Team Section ===== -->
+      <section id="team-section" class="card glass hidden" 
+         style="padding: 35px; font-size: 1.1rem; line-height: 1.8; color: #ffffff;">
+
+        <h2 style="font-size: 1.6rem; text-align: center; color: #00eaff; margin-bottom: 22px; letter-spacing: 1px;">
+          👥 Meet the DriftSense Team
+        </h2>
+
+        <p style="text-align: center; font-style: italic; color: #b6f2ff; margin-bottom: 25px;">
+          “Innovation through collaboration — where data meets intelligence.” 💡
+        </p>
+
+        <div style="margin: 0 auto; max-width: 850px; text-align: justify;">
+
+          <p><strong>Team Name:</strong> <span style="color:#5bc5ff;">🚀 Drift Detection</span></p>
+          <p><strong>Institution:</strong> <span style="color:#33e0ff;">Nitte Meenakshi Institute of Technology</span></p>
+
+          <hr style="border:none; height:2px; background:rgba(255,255,255,0.2); margin:20px 0;" />
+
+          <!-- ===== Atyasha Apurva ===== -->
+          <h3 style="color:#ffcc70; font-size:1rem; margin-bottom:8px;">
+            🌟 <span style="color:#fff08b;">Atyasha Apurva</span> – Project Maintainer & Backend Developer
+          </h3>
+          <p style="color:#f7e7a1;">
+            🧩 Atyasha led the backend architecture and data processing modules of the DriftSense platform. 
+            She designed the Flask-based backend, implemented robust API endpoints for drift detection, 
+            and ensured seamless integration between the Python engine and frontend analytics.
+          </p>
+          <div style="text-align:center; margin-top:8px;">
+            <a href="https://www.linkedin.com/in/atyasha-apurva-2b008a270/" target="_blank"
+               style="display:inline-flex; align-items:center; gap:8px; background:rgba(0, 128, 255, 0.2);
+                      color:#00bfff; border:1px solid #00bfff; padding:7px 14px; border-radius:8px;
+                      text-decoration:none; font-weight:600; transition:all 0.3s ease;">
+              <img src="https://cdn-icons-png.flaticon.com/512/174/174857.png" 
+                   style="width:18px; height:18px;"> LinkedIn
+            </a>
+          </div>
+
+          <!-- ===== Swathi ===== -->
+          <h3 style="color:#9effff; font-size:1rem; margin-top:22px; margin-bottom:8px;">
+            💠 <span style="color:#77e4ff;">B. Swathi</span> – Frontend Developer & UI Designer
+          </h3>
+          <p style="color:#c7faff;">
+            🎨 Swathi was responsible for building the interactive user interface and visual design 
+            of the DriftSense dashboard. She created a smooth, dynamic layout with intuitive transitions, 
+            ensuring a visually engaging user experience.
+          </p>
+          <div style="text-align:center; margin-top:8px;">
+            <a href="#" target="_blank"
+               style="display:inline-flex; align-items:center; gap:8px; background:rgba(0, 128, 255, 0.2);
+                      color:#00bfff; border:1px solid #00bfff; padding:7px 14px; border-radius:8px;
+                      text-decoration:none; font-weight:600; transition:all 0.3s ease;">
+              <img src="https://cdn-icons-png.flaticon.com/512/174/174857.png" 
+                   style="width:18px; height:18px;"> LinkedIn
+            </a>
+          </div>
+
+          <!-- ===== Ananya Kulkarni ===== -->
+          <h3 style="color:#a6ff8c; font-size:1rem; margin-top:22px; margin-bottom:8px;">
+            🔷 <span style="color:#caff96;">Ananya Kulkarni</span> – Data Analyst & Documentation Specialist
+          </h3>
+          <p style="color:#e5ffc4;">
+            📊 Ananya handled dataset analysis, drift validation, and user documentation. 
+            Her meticulous attention to data integrity and clarity helped shape 
+            the project’s analytical accuracy and user understanding.
+          </p>
+          <div style="text-align:center; margin-top:8px;">
+            <a href="https://www.linkedin.com/in/ananya-kulkarni-479798317/" target="_blank"
+               style="display:inline-flex; align-items:center; gap:8px; background:rgba(0, 128, 255, 0.2);
+                      color:#00bfff; border:1px solid #00bfff; padding:7px 14px; border-radius:8px;
+                      text-decoration:none; font-weight:600; transition:all 0.3s ease;">
+              <img src="https://cdn-icons-png.flaticon.com/512/174/174857.png" 
+                   style="width:18px; height:18px;"> LinkedIn
+            </a>
+          </div>
+
+          <hr style="border:none; height:2px; background:rgba(255,255,255,0.2); margin:20px 0;" />
+
+          <p style="text-align:center; color:#a8f4ff;">
+            <strong>Guided by:</strong> <span style="color:#00f2ff;">Dr.Manoj Kumar MV, Professor, ISE</span> – Nitte Meenakshi Institute of Technology 🧠
+          </p>
+
+          <p style="text-align:center; margin-top:12px; font-style:italic; color:#b2f7ff;">
+            Together we build, learn, and evolve — one drift at a time. 🌍
+          </p>
+        </div>
+      </section>
+
+      <!-- ===== Version Info ===== -->
+      <section id="version-section" class="card glass hidden" 
+               style="padding: 40px; font-size: 1.00rem; line-height: 1.9; color: #ffffff;">
+
+        <h2 style="font-size: 1.5rem; text-align: center; color: #00eaff; margin-bottom: 20px;">
+          🧩 Version Information
+        </h2>
+
+        <p style="text-align: center; font-style: italic; color: #b6f2ff; margin-bottom: 18px;">
+          “Advancing intelligence — one version at a time.” ⚙️
+        </p>
+
+        <div style="max-width: 850px; margin: 0 auto; text-align: justify;">
+          <p style="margin-bottom: 12px;">
+            <strong>📦 Version:</strong> <span style="color:#4dc3ff;">2.0 – Autoencoder Integration Edition</span>
+          </p>
+
+          <p style="color:#d5f9ff; margin-bottom: 12px;">
+            🚀 This release introduces <strong>enhanced Autoencoder-based drift detection</strong> built on a robust backend. 
+            The detection pipeline includes persistent history, server-side histogram computation, and improved UX for interactive analysis.
+          </p>
+
+          <p style="color:#c4f4ff; margin-bottom: 12px;">
+            <strong>Backend:</strong> Flask + NumPy with optional TensorFlow Autoencoder (if available).  
+            The engine supports DIMACS/CNF, CSV, JSON, and TXT inputs — and offers deterministic seeding for reproducible results.
+          </p>
+
+          <p style="color:#c4f4ff; margin-bottom: 12px;">
+            <strong>Frontend:</strong> Vanilla JavaScript + Chart.js for responsive interactive charts, combined with a glassmorphism-inspired UI for clarity and focus.
+          </p>
+
+          <p style="margin-top:12px;">
+            <strong>Maintainer:</strong> Atyasha Apurva<br>
+            <strong>Contact:</strong> <a href="mailto:atyashaapurva@gmail.com" style="color:#4dc3ff; text-decoration:none;">atyashaapurva@gmail.com</a>
+          </p>
+
+          <p style="margin-top:18px; color:#bfefff;">
+            <strong>Planned updates:</strong> improved drift quantification algorithms, authentication, automated retraining hooks, and exportable drift reports.
+          </p>
+        </div>
+      </section>
+
+      <!-- ===== End of main content ===== -->
+    </main>
+  </div>
+
+  <!-- ===== Loader Overlay ===== -->
+  <div id="loading-overlay" class="overlay hidden">
+    <div class="loader">
+      <div class="spinner"></div>
+      <p>Processing dataset…</p>
+    </div>
+  </div>
+
+  <!-- ===== Toast Notification ===== -->
+  <div id="toast" class="toast"></div>
+
+  <!-- ===== Popup Modal for Drift Details ===== -->
+  <div id="popup-chart-modal" class="popup-modal hidden" aria-hidden="true">
+    <div class="popup-card">
+      <div style="display:flex;justify-content:space-between;align-items:center; margin-bottom:8px;">
+        <h3 style="margin:0; color: #e7ecf5;">Drift Point Analysis</h3>
+        <button id="popup-close-btn" class="btn ghost small-btn">Close</button>
+      </div>
+      <p id="popup-meta" class="muted small" style="margin-bottom:8px;"></p>
+      <canvas id="popup-chart" height="200"></canvas>
+    </div>
+  </div>
+</body>
+</html>
